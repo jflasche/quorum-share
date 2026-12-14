@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>quorum-share recover</title>
+<!--
+  quorum-share recover.html
+
+  Offline recovery tool: puts the secret together from share files.
+  Single file, no libraries, no network access (see the Content-Security-Policy
+  above). Implements section 4 and 5 of FORMAT.md.
+
+  Offline-Werkzeug zur Wiederherstellung: setzt das Secret aus Share-Dateien
+  zusammen. Eine einzelne Datei, keine Bibliotheken, kein Netzwerkzugriff.
+  Setzt Abschnitt 4 und 5 von FORMAT.de.md um.
+-->
+<style>
+  :root {
+    --bg: #f7f5f0; --fg: #1d1d1b; --muted: #5d5b55; --card: #ffffff;
+    --line: #d9d5ca; --accent: #1f5f4a; --accent-fg: #ffffff;
+    --ok: #1f5f4a; --warn: #8a5a00; --err: #a12622;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --fg: #ecebe6; --muted: #a8a69d; --card: #21211e;
+      --line: #3a3935; --accent: #6fc2a3; --accent-fg: #10231c;
+      --ok: #6fc2a3; --warn: #e0b14f; --err: #f08a84;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  h1 { font-size: 1.5rem; margin: 0.5rem 0; }
+  h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+  p { margin: 0.5rem 0; }
+  .muted { color: var(--muted); font-size: 0.92rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; margin: 1rem 0; }
+  #drop { border: 2px dashed var(--line); text-align: center; padding: 1.6rem 1rem; }
+  #drop.over { border-color: var(--accent); }
+  button, label.btn {
+    font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--accent);
+    background: var(--accent); color: var(--accent-fg); padding: 0.5rem 1rem; display: inline-block;
+  }
+  button.plain { background: transparent; color: var(--accent); }
+  button:focus-visible, label.btn:focus-within { outline: 3px solid var(--warn); outline-offset: 2px; }
+  input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.4rem 0; border-top: 1px solid var(--line); }
+  li:first-child { border-top: 0; }
+  .name { overflow-wrap: anywhere; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+  textarea {
+    width: 100%; min-height: 5rem; font: 1.05rem/1.4 ui-monospace, Consolas, monospace;
+    background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title"></h1>
+    <button class="plain" id="lang" type="button"></button>
+  </header>
+  <p id="intro"></p>
+
+  <div class="card" id="drop">
+    <p id="dropText"></p>
+    <label class="btn"><span id="pick"></span>
+      <input type="file" id="file" multiple>
+    </label>
+  </div>
+
+  <div class="card" id="filesCard" hidden>
+    <h2 id="filesTitle"></h2>
+    <ul id="files"></ul>
+    <p id="progress" class="muted"></p>
+  </div>
+
+  <div class="card" id="messageCard" hidden>
+    <p id="message"></p>
+  </div>
+
+  <div class="card" id="resultCard" hidden>
+    <h2 id="resultTitle"></h2>
+    <p id="resultNote"></p>
+    <textarea id="secret" readonly spellcheck="false"></textarea>
+    <div class="row">
+      <button type="button" id="copy"></button>
+      <button type="button" id="save" class="plain"></button>
+    </div>
+    <p class="muted" id="folderHint"></p>
+  </div>
+
+  <p class="muted" id="privacy"></p>
+</main>
+
+<script>
+/* CORE-BEGIN  (no DOM access in this block; tested separately) */
+
+function fail(code, detail) {
+  var e = new Error(code);
+  e.code = code;
+  e.detail = detail || "";
+  throw e;
+}
+
+var UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+var B64 = /^[A-Za-z0-9+\/]+={0,2}$/;
+
+function decodeBase64(s) {
+  if (!B64.test(s) || s.length % 4 !== 0) fail("parse", "Base64");
+  var bin = atob(s);
+  var out = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/* Section 3: parse one share file. */
+function parseShareFile(text) {
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);       // BOM
+  var lines = text.split(/\r?\n/);
+  var h = {}, shares = [], first = true;
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim();
+    if (!line) continue;
+    var f = line.split(":");
+    if (first) {                                  // first line: format_version:1
+      first = false;
+      if (f.length !== 2 || f[0].trim() !== "format_version") fail("version", "missing");
+      if (f[1].trim() !== "1") fail("version", f[1].trim());
+      continue;
+    }
+    if (f.length === 2) {
+      h[f[0].trim()] = f[1].trim();
+    } else if (f.length === 3) {
+      var id = f[0].trim(), set = f[1].trim();
+      if (!UUID.test(id) || !UUID.test(set)) fail("parse", "line " + (i + 1));
+      shares.push({ share_id: id.toLowerCase(), set_id: set.toLowerCase(), data: decodeBase64(f[2].trim()) });
+    } else {
+      fail("parse", "line " + (i + 1));
+    }
+  }
+  if (!UUID.test(h.share_file_id || "") || !UUID.test(h.secret_id || "")) fail("parse", "header");
+  if (!/^[1-9][0-9]*$/.test(h.threshold || "")) fail("parse", "threshold");
+  if (h.format_version !== undefined) fail("parse", "header");      // only allowed as first line
+  if (shares.length === 0) fail("parse", "shares");
+  var len = shares[0].data.length, seen = {};
+  for (var k = 0; k < shares.length; k++) {
+    if (shares[k].data.length !== len) fail("parse", "length");
+    if (seen[shares[k].set_id]) fail("parse", "share_set_id");
+    seen[shares[k].set_id] = true;
+  }
+  return {
+    share_file_id: h.share_file_id.toLowerCase(),
+    secret_id: h.secret_id.toLowerCase(),
+    threshold: parseInt(h.threshold, 10),
+    shares: shares
+  };
+}
+
+function sameContent(a, b) {
+  if (a.secret_id !== b.secret_id || a.threshold !== b.threshold) return false;
+  if (a.shares.length !== b.shares.length) return false;
+  for (var i = 0; i < a.shares.length; i++) {
+    var x = a.shares[i], y = b.shares[i];
+    if (x.share_id !== y.share_id || x.set_id !== y.set_id || x.data.length !== y.data.length) return false;
+    for (var j = 0; j < x.data.length; j++) if (x.data[j] !== y.data[j]) return false;
+  }
+  return true;
+}
+
+/* Section 4 and 5: combine parsed share files.
+   files: array of {name, file: parseShareFile(...)}                       */
+function combine(files) {
+  if (files.length === 0) fail("empty");
+  var first = files[0].file;
+  var byId = {}, unique = [], duplicates = [];
+  for (var i = 0; i < files.length; i++) {
+    var f = files[i].file;
+    if (f.secret_id !== first.secret_id || f.threshold !== first.threshold) fail("mismatch");
+    var prev = byId[f.share_file_id];
+    if (prev) {
+      if (!sameContent(prev, f)) fail("conflict", files[i].name);
+      duplicates.push(files[i].name);
+    } else {
+      byId[f.share_file_id] = f;
+      unique.push(f);
+    }
+  }
+  var len = first.shares[0].data.length, sets = {}, order = [];
+  for (var a = 0; a < unique.length; a++) {
+    for (var b = 0; b < unique[a].shares.length; b++) {
+      var s = unique[a].shares[b];
+      if (s.data.length !== len) fail("mismatch");
+      if (!sets[s.set_id]) { sets[s.set_id] = {}; order.push(s.set_id); }
+      var existing = sets[s.set_id][s.share_id];
+      if (existing) {
+        for (var c = 0; c < len; c++) if (existing[c] !== s.data[c]) fail("conflict", s.share_id);
+      } else {
+        sets[s.set_id][s.share_id] = s.data;
+      }
+    }
+  }
+  for (var o = 0; o < order.length; o++) {
+    var members = Object.keys(sets[order[o]]);
+    if (members.length === first.threshold) {
+      var secret = new Uint8Array(len);
+      for (var m = 0; m < members.length; m++) {
+        var d = sets[order[o]][members[m]];
+        for (var p = 0; p < len; p++) secret[p] ^= d[p];
+      }
+      return { secret: secret, set_id: order[o], secret_id: first.secret_id,
+               threshold: first.threshold, duplicates: duplicates };
+    }
+  }
+  var e = new Error("notEnough");
+  e.code = "notEnough";
+  e.threshold = first.threshold;
+  e.loaded = unique.length;
+  e.duplicates = duplicates;
+  throw e;
+}
+
+/* Text view of the secret: only if valid UTF-8, otherwise null. */
+function secretAsText(bytes) {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch (e) { return null; }
+}
+
+/* CORE-END */
+
+/* ---------------------------------------------------------------- UI --- */
+
+var T = {
+  en: {
+    title: "Put the secret together",
+    lang: "Deutsch",
+    intro: "Select the share files from the USB drives, one file per drive. You need the drives of at least as many participants as the threshold says. This page works offline. Nothing is sent anywhere and nothing is stored.",
+    drop: "Drop the share files here",
+    pick: "Select share files",
+    filesTitle: "Loaded share files",
+    remove: "Remove",
+    fileOk: "OK",
+    fileDup: "Duplicate share file (ignored)",
+    fileBad: "Cannot be read as a share file",
+    fileVersion: "Unknown or missing format version",
+    progress: function (n, t) { return n + " of " + t + " share files loaded."; },
+    notEnough: function (n, t) { return "Not enough share files. " + n + " loaded, " + t + " needed. Please add more drives."; },
+    mismatch: "Share files do not belong together. They come from different emergency folders. Remove the wrong ones.",
+    conflict: "The share files contradict each other. A file may be damaged. Try other drives.",
+    resultTitle: "The secret",
+    resultText: "This is the password. Copy it exactly and paste it into 7-Zip (or the tool named in the instructions).",
+    resultBinary: "The secret is not a text. It cannot be shown here. Save it as a file.",
+    copy: "Copy", copied: "Copied",
+    save: "Save as file",
+    folderHint: function (id) { return "The matching encrypted folder is usually named ...-" + id + ".7z. Do not save or send the secret."; },
+    privacy: "Open source. No network access: the page contains no code that loads anything or sends anything."
+  },
+  de: {
+    title: "Das Secret zusammensetzen",
+    lang: "English",
+    intro: "Wähle die Share-Dateien von den USB-Sticks aus, eine Datei pro Stick. Du brauchst die Sticks von mindestens so vielen Teilnehmern, wie der Schwellenwert angibt. Diese Seite arbeitet offline. Nichts wird versendet oder gespeichert.",
+    drop: "Share-Dateien hierher ziehen",
+    pick: "Share-Dateien auswählen",
+    filesTitle: "Geladene Share-Dateien",
+    remove: "Entfernen",
+    fileOk: "OK",
+    fileDup: "Duplicate share file (doppelte Share-Datei, wird ignoriert)",
+    fileBad: "Lässt sich nicht als Share-Datei lesen",
+    fileVersion: "Unbekannte oder fehlende Formatversion",
+    progress: function (n, t) { return n + " von " + t + " Share-Dateien geladen."; },
+    notEnough: function (n, t) { return "Not enough share files (zu wenige Share-Dateien). " + n + " geladen, " + t + " nötig. Bitte weitere Sticks hinzufügen."; },
+    mismatch: "Share files do not belong together (Share-Dateien gehören nicht zusammen). Sie stammen aus verschiedenen Notfallordnern. Entferne die falschen.",
+    conflict: "Die Share-Dateien widersprechen sich. Eine Datei ist vielleicht beschädigt. Versuche andere Sticks.",
+    resultTitle: "Das Secret",
+    resultText: "Das ist das Passwort. Kopiere es genau und füge es in 7-Zip (oder das in der Anleitung genannte Werkzeug) ein.",
+    resultBinary: "Das Secret ist kein Text und kann hier nicht angezeigt werden. Speichere es als Datei.",
+    copy: "Kopieren", copied: "Kopiert",
+    save: "Als Datei speichern",
+    folderHint: function (id) { return "Der passende verschlüsselte Ordner heißt meist ...-" + id + ".7z. Speichere das Secret nicht und schicke es niemandem."; },
+    privacy: "Open Source. Kein Netzwerkzugriff: Die Seite enthält keinen Code, der etwas lädt oder versendet."
+  }
+};
+
+var lang = (navigator.language || "en").slice(0, 2) === "de" ? "de" : "en";
+var loaded = [];          // {name, file | error}
+var current = null;       // last successful result
+
+function $(id) { return document.getElementById(id); }
+
+function readFile(f, done) {
+  var r = new FileReader();
+  r.onload = function () { done(String(r.result)); };
+  r.onerror = function () { done(null); };
+  r.readAsText(f);
+}
+
+function addFiles(list) {
+  var pending = list.length;
+  if (!pending) return;
+  Array.prototype.forEach.call(list, function (f) {
+    readFile(f, function (text) {
+      var entry = { name: f.name };
+      try {
+        if (text === null) fail("parse", "read");
+        entry.file = parseShareFile(text);
+      } catch (e) {
+        entry.error = e.code === "version" ? "fileVersion" : "fileBad";
+      }
+      loaded.push(entry);
+      if (--pending === 0) render();
+    });
+  });
+}
+
+function render() {
+  var t = T[lang];
+  document.documentElement.lang = lang;
+  $("title").textContent = t.title;
+  $("lang").textContent = t.lang;
+  $("intro").textContent = t.intro;
+  $("dropText").textContent = t.drop;
+  $("pick").textContent = t.pick;
+  $("filesTitle").textContent = t.filesTitle;
+  $("resultTitle").textContent = t.resultTitle;
+  $("copy").textContent = t.copy;
+  $("save").textContent = t.save;
+  $("privacy").textContent = t.privacy;
+
+  // Mark exact duplicates (same share_file_id and content) as ignored.
+  var seen = {};
+  var ul = $("files");
+  ul.textContent = "";
+  loaded.forEach(function (e, i) {
+    var status = "fileOk", cls = "ok";
+    if (e.error) { status = e.error; cls = "err"; }
+    else if (seen[e.file.share_file_id]) { status = "fileDup"; cls = "warn"; }
+    else seen[e.file.share_file_id] = true;
+    var li = document.createElement("li");
+    var left = document.createElement("span");
+    left.className = "name";
+    left.textContent = e.name + " – ";
+    var st = document.createElement("span");
+    st.className = cls;
+    st.textContent = t[status];
+    left.appendChild(st);
+    var rm = document.createElement("button");
+    rm.type = "button"; rm.className = "plain"; rm.textContent = t.remove;
+    rm.onclick = function () { loaded.splice(i, 1); render(); };
+    li.appendChild(left); li.appendChild(rm);
+    ul.appendChild(li);
+  });
+  $("filesCard").hidden = loaded.length === 0;
+
+  var good = loaded.filter(function (e) { return e.file; });
+  var msg = $("message"), card = $("messageCard");
+  card.hidden = true; $("resultCard").hidden = true; current = null;
+  $("progress").textContent = "";
+  if (good.length === 0) return;
+
+  try {
+    var res = combine(good);
+    current = res;
+    var text = secretAsText(res.secret);
+    $("resultNote").textContent = text === null ? t.resultBinary : t.resultText;
+    $("secret").hidden = text === null;
+    $("copy").hidden = text === null;
+    $("secret").value = text === null ? "" : text;
+    $("folderHint").textContent = t.folderHint(res.secret_id.slice(0, 8));
+    $("resultCard").hidden = false;
+  } catch (e) {
+    if (e.code === "notEnough") {
+      $("progress").textContent = t.progress(e.loaded, e.threshold);
+      msg.textContent = t.notEnough(e.loaded, e.threshold);
+      msg.className = "warn";
+    } else {
+      msg.textContent = t[e.code === "mismatch" ? "mismatch" : "conflict"];
+      msg.className = "err";
+    }
+    card.hidden = false;
+  }
+}
+
+$("file").onchange = function (ev) { addFiles(ev.target.files); ev.target.value = ""; };
+$("lang").onclick = function () { lang = lang === "de" ? "en" : "de"; render(); };
+$("copy").onclick = function () {
+  var ta = $("secret");
+  ta.focus(); ta.select();
+  var ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) {}
+  if (!ok && navigator.clipboard) { navigator.clipboard.writeText(ta.value); }
+  $("copy").textContent = T[lang].copied;
+  setTimeout(function () { $("copy").textContent = T[lang].copy; }, 1500);
+};
+$("save").onclick = function () {
+  if (!current) return;
+  var blob = new Blob([current.secret], { type: "application/octet-stream" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "secret-" + current.secret_id.slice(0, 8) + ".bin";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+};
+var drop = $("drop");
+["dragenter", "dragover"].forEach(function (n) {
+  drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add("over"); });
+});
+["dragleave", "drop"].forEach(function (n) {
+  drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove("over"); });
+});
+drop.addEventListener("drop", function (e) { addFiles(e.dataTransfer.files); });
+document.addEventListener("dragover", function (e) { e.preventDefault(); });
+document.addEventListener("drop", function (e) { e.preventDefault(); });
+
+render();
+</script>
+</body>
+</html>

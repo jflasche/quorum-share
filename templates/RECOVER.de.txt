@@ -1,0 +1,188 @@
+##############################################################################
+#  SO NUTZT DU DIESE VORLAGE  (diesen Kasten vor der Übergabe löschen)
+#
+#  1. Kopiere diese Datei und nenne die Kopie RECOVER.txt.
+#  2. Ersetze alles in [[doppelten eckigen Klammern]] durch deinen eigenen
+#     Text, besonders den Namen des Verschlüsselungswerkzeugs,
+#     der davon abhängt, was du verwendet hast.
+#  3. Teste die Anleitung selbst Schritt für Schritt mit einem echten Satz
+#     Sticks. Am besten lässt du eine Person ohne technische Kenntnisse
+#     sie ausprobieren.
+#  4. Lege die fertige Datei auf den USB-Stick jedes Teilnehmers.
+#
+#  Alles Folgende ist ein Beispiel. Halte die Anleitung so einfach wie
+#  möglich. Niemand soll die Verschlüsselung verstehen müssen, um ihr zu
+#  folgen.
+##############################################################################
+
+
+# Anleitung zur Wiederherstellung
+
+Lies das bitte zuerst in Ruhe. Du musst dich nicht beeilen.
+
+Du liest das, weil du einen USB-Stick hast, der Teil eines digitalen
+Notfallordners ist. Er enthält wichtige Informationen für meine Familie:
+[[zum Beispiel: Versicherungen, Konten, Kontakte und Hinweise]].
+
+Du brauchst keine technischen Kenntnisse, um diese Schritte durchzuführen.
+
+
+## Kurz gesagt
+
+1. Besorge die USB-Sticks von mindestens [[t]] Teilnehmern.
+2. Setze mit der Wiederherstellungsseite (recover.html) das Secret (das
+   Passwort) aus ihren Share-Dateien zusammen.
+3. Öffne den verschlüsselten Ordner mit dem Secret.
+4. Lies die Informationen.
+
+
+## Wann diese Anleitung gilt
+
+[[Lege klar fest, unter welchen Umständen der Ordner geöffnet werden soll,
+z. B. "nur nach meinem Tod" oder "auch wenn ich schwer erkrankt bin und
+nicht selbst handeln kann". Verwende denselben Wortlaut wie in README.txt.]]
+
+Bis dahin bewahre bitte deinen USB-Stick sicher auf und öffne, kopiere oder
+teile ihn nicht.
+
+
+## Was du brauchst
+
+1. Deinen USB-Stick und die Sticks von mindestens [[t]] Teilnehmern (siehe
+   Schritt 2).
+2. Den verschlüsselten Ordner, eine einzelne Datei, zum Beispiel
+   [[emergency-folder.7z]]. Eine Kopie liegt auf deinem USB-Stick. Eine
+   neuere Version kann an anderen Orten liegen:
+
+   [[Cloud-Speicher und andere Orte, an denen eine aktualisierte Version zu
+   finden ist. Verwende denselben Wortlaut wie in README.txt.]]
+
+3. Die Wiederherstellungsseite, die Datei [[recover.html]]. Sie liegt auf
+   deinem USB-Stick, öffnet sich in jedem Webbrowser und funktioniert ohne
+   Internet:
+
+   [[Wo die Datei auf dem Stick liegt und wo man sie sonst findet.]]
+
+4. Das Werkzeug, das den verschlüsselten Ordner öffnet: [[7-Zip]]. Es ist
+   kostenlos. Eine Kopie des Installationsprogramms liegt möglicherweise auf
+   deinem USB-Stick:
+
+   [[Wo man das Installationsprogramm findet oder wo man das Werkzeug
+   herunterlädt.]]
+
+5. Einen Computer, dem du vertraust. Keinen öffentlichen oder gemeinsam
+   genutzten.
+
+
+## Schritt für Schritt
+
+### Schritt 1: Bewahre deinen Stick sicher auf
+
+Gib deinen Stick niemandem, den du nicht kennst. Verliere ihn nicht.
+
+### Schritt 2: Die anderen Teilnehmer finden
+
+Du brauchst die Sticks von mindestens [[t]] Teilnehmern, deinen
+eingeschlossen. Du brauchst nicht alle, und es spielt keine Rolle, welche.
+Jede Kombination funktioniert.
+
+Im README auf deinem Stick sind möglicherweise die anderen Teilnehmer
+aufgelistet. Wenn ja, nimm Kontakt zu ihnen auf und erkläre, dass der
+Notfallordner gebraucht wird.
+
+[[Wenn du hier ebenfalls eine Liste der Teilnehmer führst, kannst du sie
+ergänzen. Sonst diese Zeile löschen.]]
+
+Wenn jemand nicht erreichbar ist oder seinen Stick verloren hat, ist das in
+Ordnung, solange genügend andere Teilnehmer verfügbar sind.
+
+### Schritt 3: Zusammenkommen
+
+Trefft euch am besten persönlich und bringt die Sticks an einen Computer.
+Die Share-Dateien von genügend Teilnehmern reichen zusammen aus, um den
+Ordner zu öffnen. Schickt sie also nicht per E-Mail oder Messenger und gebt
+sie nur an Teilnehmer dieses Ordners weiter.
+
+### Schritt 4: Das Secret zusammensetzen
+
+1. Öffne die Datei [[recover.html]] von deinem USB-Stick mit einem
+   Doppelklick. Sie öffnet sich in deinem Webbrowser. Du brauchst keine
+   Internetverbindung, und nichts wird irgendwohin gesendet.
+2. Klicke auf „Share-Dateien auswählen“ und wähle die Share-Datei (die Datei
+   mit deinen Teilen des Secrets) auf deinem USB-Stick. Sie heißt
+   [[Namensmuster der Share-Dateien]]. Mache dasselbe mit den Sticks der
+   anderen Teilnehmer, einen nach dem anderen. Die Seite zeigt, wie viele
+   Share-Dateien noch fehlen.
+3. Sobald genug Share-Dateien geladen sind, zeigt die Seite das Secret an:
+   das Passwort als Text. Kopiere es genau (mit der Schaltfläche „Kopieren“,
+   nicht abtippen). Speichere es nirgends und schicke es niemandem.
+
+### Schritt 5: Den verschlüsselten Ordner öffnen
+
+1. Öffne den verschlüsselten Ordner mit [[7-Zip]], zum Beispiel mit
+   Rechtsklick auf die Datei und Auswahl von [[7-Zip]].
+2. Wenn du nach einem Passwort gefragt wirst, füge das Secret ein.
+3. Entpacke den Inhalt in einen Ordner deiner Wahl.
+
+[[Passe diesen Schritt an, falls du ein anderes Werkzeug verwendet hast.]]
+
+### Schritt 6: Die Informationen lesen
+
+Wenn der Inhalt entpackt ist, findest du ihn hier:
+
+[[Wo das Ergebnis abgelegt wird und welche Datei zuerst zu öffnen ist, z. B.
+"die Datei mit dem Namen START".]]
+
+
+## Wenn etwas schiefgeht
+
+- „Not enough share files“ (zu wenige Share-Dateien) oder ähnlich:
+  Es fehlen Sticks. Bitte weitere Teilnehmer dazu.
+
+- „Share files do not belong together“ (Share-Dateien gehören nicht
+  zusammen):
+  Sticks aus verschiedenen Ordnern wurden vermischt. Verwende nur Sticks,
+  die zum selben Notfallordner gehören.
+
+- „Duplicate share file“ (doppelte Share-Datei):
+  Lade jeden Stick nur einmal.
+
+- [[7-Zip]] meldet „Falsches Passwort“ oder „Datenfehler“:
+  Füge das Secret noch einmal genau ein. Klappt es weiterhin nicht, ist
+  vielleicht eine Share-Datei beschädigt: Wiederhole Schritt 4 mit anderen
+  Sticks. Probiere auch die Kopie des verschlüsselten Ordners, die auf
+  deinem Stick liegt, oder eine andere Version davon: Eine neuere Version
+  passt vielleicht nicht zu den Sticks, die du hast.
+
+- Ein Stick lässt sich nicht lesen:
+  Frage stattdessen einen anderen Teilnehmer nach seinem Stick.
+
+- Die Wiederherstellungsseite öffnet sich nicht oder zeigt nichts an:
+  Öffne sie mit einem anderen Browser (Firefox, Chrome, Edge, Safari) oder
+  versuche es auf einem anderen Computer. [[Oder: Wende dich an ..., der bei
+  Computerfragen helfen kann.]]
+
+Wenn nichts funktioniert, gib nicht auf. Das Datenformat ist in der Datei
+FORMAT.de.md (englisch: FORMAT.md) [[anpassen: wo sie zu finden ist]] so
+genau beschrieben, dass eine Person mit Programmierkenntnissen das Secret
+auch ohne die ursprünglichen Werkzeuge rekonstruieren kann, selbst nach vielen
+Jahren. Das Referenzskript [[recover.py]] liegt
+daneben.
+
+[[Name einer Person, die technisch helfen kann, falls du jemanden hast.]]
+
+
+## Bitte bedenke auch
+
+- Der entschlüsselte Ordner enthält sensible persönliche Informationen. Geh
+  sorgfältig damit um. Lade ihn nicht bei nicht vertrauenswürdigen Diensten
+  hoch. Lösche temporäre Kopien, sobald du sie nicht mehr brauchst.
+- Bewahre die Share-Dateien nach der Wiederherstellung nicht zusammen auf
+  und schicke sie nicht per unverschlüsselter E-Mail.
+- Niemand soll sich gedrängt fühlen. Nehmt euch Zeit und macht es
+  gemeinsam.
+
+Danke, dass du einer der Menschen bist, denen ich vertraue.
+
+[[Dein Name]]
+[[Datum der Erstellung / letzten Aktualisierung]]

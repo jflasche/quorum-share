@@ -1,0 +1,26 @@
+name: Sync main branch to public repo
+
+on:
+  push:
+    branches:
+      - main
+
+env:
+  TARGET_REPO: jflasche/quorum-share
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout private repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push main branch to public repository
+        env:
+          PUBLIC_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
+        run: |
+          REPO_URL="https://x-access-token:${PUBLIC_TOKEN}@github.com/${TARGET_REPO}.git"
+          git remote add public "$REPO_URL"
+          git push public main:main

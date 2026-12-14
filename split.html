@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>quorum-share split</title>
+<!--
+  quorum-share split.html
+
+  Offline tool for the person who creates the emergency folder: splits a secret
+  (a password or any file) into share files. Single file, no libraries, no
+  network access (see the Content-Security-Policy above). Writes the format
+  described in FORMAT.md. Before offering any download, it reconstructs the
+  secret from the created share files as a self-test.
+
+  Offline-Werkzeug für die Person, die den Notfallordner anlegt: teilt ein
+  Secret (ein Passwort oder eine beliebige Datei) in Share-Dateien auf. Eine
+  einzelne Datei, keine Bibliotheken, kein Netzwerkzugriff. Schreibt das Format
+  aus FORMAT.de.md. Vor jedem Download wird das Secret aus den erzeugten
+  Share-Dateien zur Probe wieder rekonstruiert.
+
+  The block between SHARED-BEGIN and SHARED-END is identical to the core of
+  recover.html.
+-->
+<style>
+  :root {
+    --bg: #f7f5f0; --fg: #1d1d1b; --muted: #5d5b55; --card: #ffffff;
+    --line: #d9d5ca; --accent: #1f5f4a; --accent-fg: #ffffff;
+    --ok: #1f5f4a; --warn: #8a5a00; --err: #a12622;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --fg: #ecebe6; --muted: #a8a69d; --card: #21211e;
+      --line: #3a3935; --accent: #6fc2a3; --accent-fg: #10231c;
+      --ok: #6fc2a3; --warn: #e0b14f; --err: #f08a84;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  h1 { font-size: 1.5rem; margin: 0.5rem 0; }
+  h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+  p { margin: 0.5rem 0; }
+  ol { padding-left: 1.3rem; margin: 0.4rem 0; }
+  li { margin: 0.25rem 0; }
+  .muted { color: var(--muted); font-size: 0.92rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; margin: 1rem 0; }
+  .note { border-left: 4px solid var(--warn); }
+  button, a.btn, label.btn {
+    font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--accent);
+    background: var(--accent); color: var(--accent-fg); padding: 0.5rem 1rem;
+    display: inline-block; text-decoration: none;
+  }
+  button.plain, a.plain { background: transparent; color: var(--accent); }
+  button:focus-visible, a.btn:focus-visible, input:focus-visible, label.btn:focus-within, textarea:focus-visible {
+    outline: 3px solid var(--warn); outline-offset: 2px;
+  }
+  input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  input[type=text], input[type=number] {
+    font: inherit; background: var(--bg); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 0.45rem 0.6rem; width: 100%;
+  }
+  input[type=number] { width: 6rem; }
+  #secretText { font-family: ui-monospace, Consolas, monospace; }
+  .row { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; margin-top: 0.6rem; }
+  .field { display: flex; flex-direction: column; gap: 0.2rem; }
+  .tabs label { margin-right: 1.2rem; cursor: pointer; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+  .files > div { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.35rem 0; border-top: 1px solid var(--line); }
+  .files > div:first-child { border-top: 0; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 0.95em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title"></h1>
+    <button class="plain" id="lang" type="button"></button>
+  </header>
+  <p id="intro"></p>
+
+  <div class="card note"><p id="trust"></p></div>
+
+  <div class="card">
+    <h2 id="h1"></h2>
+    <div class="tabs">
+      <label><input type="radio" name="mode" value="text" checked> <span id="modeText"></span></label>
+      <label><input type="radio" name="mode" value="file"> <span id="modeFile"></span></label>
+    </div>
+    <div id="textBox">
+      <div class="row">
+        <input type="text" id="secretText" autocomplete="off" autocapitalize="off" spellcheck="false" aria-labelledby="h1">
+      </div>
+      <div class="row">
+        <button type="button" id="gen"></button>
+        <button type="button" id="copy" class="plain"></button>
+      </div>
+      <div class="row">
+        <label for="pwLen" id="pwLenLabel"></label>
+        <input type="number" id="pwLen" min="16" max="50" value="24">
+        <span id="pwBits" class="muted"></span>
+      </div>
+      <p class="muted" id="textHint"></p>
+    </div>
+    <div id="fileBox" hidden>
+      <div class="row">
+        <label class="btn"><span id="pickFile"></span><input type="file" id="secretFile"></label>
+        <span id="fileName" class="muted"></span>
+      </div>
+      <p class="muted" id="fileHint"></p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 id="h2"></h2>
+    <div class="row">
+      <div class="field"><label for="n" id="nLabel"></label><input type="number" id="n" min="2" max="255" value="5"></div>
+      <div class="field"><label for="t" id="tLabel"></label><input type="number" id="t" min="2" max="255" value="3"></div>
+    </div>
+    <p id="summary" class="muted"></p>
+  </div>
+
+  <div class="row"><button type="button" id="create"></button></div>
+  <p id="status"></p>
+
+  <div class="card" id="result" hidden>
+    <h2 id="h3"></h2>
+    <p id="testResult" class="ok"></p>
+    <div class="files" id="files"></div>
+    <div class="row"><a class="btn" id="zip"></a></div>
+    <h2 style="margin-top:1.2rem" id="h4"></h2>
+    <ol id="next"></ol>
+  </div>
+
+  <p class="muted" id="privacy"></p>
+</main>
+
+<script>
+/* SHARED-BEGIN */
+function fail(code, detail) {
+  var e = new Error(code);
+  e.code = code;
+  e.detail = detail || "";
+  throw e;
+}
+
+var UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+var B64 = /^[A-Za-z0-9+\/]+={0,2}$/;
+
+function decodeBase64(s) {
+  if (!B64.test(s) || s.length % 4 !== 0) fail("parse", "Base64");
+  var bin = atob(s);
+  var out = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/* Section 3: parse one share file. */
+function parseShareFile(text) {
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);       // BOM
+  var lines = text.split(/\r?\n/);
+  var h = {}, shares = [], first = true;
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim();
+    if (!line) continue;
+    var f = line.split(":");
+    if (first) {                                  // first line: format_version:1
+      first = false;
+      if (f.length !== 2 || f[0].trim() !== "format_version") fail("version", "missing");
+      if (f[1].trim() !== "1") fail("version", f[1].trim());
+      continue;
+    }
+    if (f.length === 2) {
+      h[f[0].trim()] = f[1].trim();
+    } else if (f.length === 3) {
+      var id = f[0].trim(), set = f[1].trim();
+      if (!UUID.test(id) || !UUID.test(set)) fail("parse", "line " + (i + 1));
+      shares.push({ share_id: id.toLowerCase(), set_id: set.toLowerCase(), data: decodeBase64(f[2].trim()) });
+    } else {
+      fail("parse", "line " + (i + 1));
+    }
+  }
+  if (!UUID.test(h.share_file_id || "") || !UUID.test(h.secret_id || "")) fail("parse", "header");
+  if (!/^[1-9][0-9]*$/.test(h.threshold || "")) fail("parse", "threshold");
+  if (h.format_version !== undefined) fail("parse", "header");      // only allowed as first line
+  if (shares.length === 0) fail("parse", "shares");
+  var len = shares[0].data.length, seen = {};
+  for (var k = 0; k < shares.length; k++) {
+    if (shares[k].data.length !== len) fail("parse", "length");
+    if (seen[shares[k].set_id]) fail("parse", "share_set_id");
+    seen[shares[k].set_id] = true;
+  }
+  return {
+    share_file_id: h.share_file_id.toLowerCase(),
+    secret_id: h.secret_id.toLowerCase(),
+    threshold: parseInt(h.threshold, 10),
+    shares: shares
+  };
+}
+
+function sameContent(a, b) {
+  if (a.secret_id !== b.secret_id || a.threshold !== b.threshold) return false;
+  if (a.shares.length !== b.shares.length) return false;
+  for (var i = 0; i < a.shares.length; i++) {
+    var x = a.shares[i], y = b.shares[i];
+    if (x.share_id !== y.share_id || x.set_id !== y.set_id || x.data.length !== y.data.length) return false;
+    for (var j = 0; j < x.data.length; j++) if (x.data[j] !== y.data[j]) return false;
+  }
+  return true;
+}
+
+/* Section 4 and 5: combine parsed share files.
+   files: array of {name, file: parseShareFile(...)}                       */
+function combine(files) {
+  if (files.length === 0) fail("empty");
+  var first = files[0].file;
+  var byId = {}, unique = [], duplicates = [];
+  for (var i = 0; i < files.length; i++) {
+    var f = files[i].file;
+    if (f.secret_id !== first.secret_id || f.threshold !== first.threshold) fail("mismatch");
+    var prev = byId[f.share_file_id];
+    if (prev) {
+      if (!sameContent(prev, f)) fail("conflict", files[i].name);
+      duplicates.push(files[i].name);
+    } else {
+      byId[f.share_file_id] = f;
+      unique.push(f);
+    }
+  }
+  var len = first.shares[0].data.length, sets = {}, order = [];
+  for (var a = 0; a < unique.length; a++) {
+    for (var b = 0; b < unique[a].shares.length; b++) {
+      var s = unique[a].shares[b];
+      if (s.data.length !== len) fail("mismatch");
+      if (!sets[s.set_id]) { sets[s.set_id] = {}; order.push(s.set_id); }
+      var existing = sets[s.set_id][s.share_id];
+      if (existing) {
+        for (var c = 0; c < len; c++) if (existing[c] !== s.data[c]) fail("conflict", s.share_id);
+      } else {
+        sets[s.set_id][s.share_id] = s.data;
+      }
+    }
+  }
+  for (var o = 0; o < order.length; o++) {
+    var members = Object.keys(sets[order[o]]);
+    if (members.length === first.threshold) {
+      var secret = new Uint8Array(len);
+      for (var m = 0; m < members.length; m++) {
+        var d = sets[order[o]][members[m]];
+        for (var p = 0; p < len; p++) secret[p] ^= d[p];
+      }
+      return { secret: secret, set_id: order[o], secret_id: first.secret_id,
+               threshold: first.threshold, duplicates: duplicates };
+    }
+  }
+  var e = new Error("notEnough");
+  e.code = "notEnough";
+  e.threshold = first.threshold;
+  e.loaded = unique.length;
+  e.duplicates = duplicates;
+  throw e;
+}
+
+/* Text view of the secret: only if valid UTF-8, otherwise null. */
+function secretAsText(bytes) {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch (e) { return null; }
+}
+/* SHARED-END */
+
+/* SPLIT-CORE-BEGIN  (no DOM access in this block; tested separately) */
+
+var MAX_SETS = 3500;                 // C(n, t) limit, same limit in the reference tools
+var FORMAT_VERSION = 1;
+var PW_MIN = 16, PW_DEFAULT = 24, PW_MAX = 50;
+var MAX_BYTES = 100 * 1024 * 1024;   // upper bound for all share files together
+
+function randomBytes(len) {
+  var b = new Uint8Array(len);
+  for (var o = 0; o < len; o += 65536) {
+    crypto.getRandomValues(b.subarray(o, Math.min(len, o + 65536)));
+  }
+  return b;
+}
+
+/* Uniform integer in 0 .. max-1 (rejection sampling, no modulo bias). */
+function randomInt(max) {
+  var a = new Uint32Array(1);
+  var limit = Math.floor(0x100000000 / max) * max;
+  do { crypto.getRandomValues(a); } while (a[0] >= limit);
+  return a[0] % max;
+}
+
+function shuffle(arr) {
+  for (var i = arr.length - 1; i > 0; i--) {
+    var j = randomInt(i + 1), x = arr[i];
+    arr[i] = arr[j]; arr[j] = x;
+  }
+  return arr;
+}
+
+function uuid4() {
+  var b = randomBytes(16), h = [];
+  b[6] = (b[6] & 15) | 64;
+  b[8] = (b[8] & 63) | 128;
+  for (var i = 0; i < 16; i++) h.push((b[i] + 256).toString(16).slice(1));
+  return h.slice(0, 4).join("") + "-" + h.slice(4, 6).join("") + "-" +
+         h.slice(6, 8).join("") + "-" + h.slice(8, 10).join("") + "-" + h.slice(10).join("");
+}
+
+var PW_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+function generatePassword(len) {
+  var s = "";
+  for (var i = 0; i < len; i++) s += PW_ALPHABET.charAt(randomInt(PW_ALPHABET.length));
+  return s;
+}
+
+function binom(n, k) {
+  if (k < 0 || k > n) return 0;
+  if (k > n - k) k = n - k;
+  var r = 1;
+  for (var i = 1; i <= k; i++) {
+    r = r * (n - k + i) / i;
+    if (r > 1e12) return Infinity;
+  }
+  return Math.round(r);
+}
+
+/* All k-element subsets of 0..n-1 in lexicographic order. */
+function combos(n, k) {
+  var out = [], c = [];
+  (function rec(start) {
+    if (c.length === k) { out.push(c.slice()); return; }
+    for (var i = start; i < n; i++) { c.push(i); rec(i + 1); c.pop(); }
+  })(0);
+  return out;
+}
+
+function base64(bytes) {
+  var s = "";
+  for (var i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+}
+
+/* Check parameters; returns {sets, perFile, bytesPerFile, bytes} or {error}. */
+function planSplit(n, t, len) {
+  if (!(Number.isInteger(n) && Number.isInteger(t) && n >= 2 && n <= 255 && t >= 2 && t <= n)) {
+    return { error: "params" };
+  }
+  var sets = binom(n, t);
+  if (sets > MAX_SETS) return { error: "sets", sets: sets };
+  var perFile = binom(n - 1, t - 1);
+  var line = 36 + 1 + 36 + 1 + 4 * Math.ceil(len / 3) + 1;
+  var bytesPerFile = perFile * line + 130;
+  var bytes = bytesPerFile * n;
+  if (bytes > MAX_BYTES) return { error: "size", bytes: bytes };
+  return { sets: sets, perFile: perFile, bytesPerFile: bytesPerFile, bytes: bytes };
+}
+
+/* Section 2 of FORMAT.md. secret: Uint8Array. Returns {secret_id, texts[]}. */
+function splitSecret(secret, n, t) {
+  if (secret.length === 0) fail("empty");
+  var plan = planSplit(n, t, secret.length);
+  if (plan.error) fail(plan.error, plan);
+  var secretId = uuid4();
+  var files = [];
+  for (var i = 0; i < n; i++) files.push({ id: uuid4(), lines: [] });
+
+  combos(n, t).forEach(function (c) {
+    var setId = uuid4();
+    var shares = [];
+    var last = secret.slice();
+    for (var j = 0; j < t - 1; j++) {
+      var r = randomBytes(secret.length);
+      for (var k = 0; k < last.length; k++) last[k] ^= r[k];
+      shares.push(r);
+    }
+    shares.push(last);               // XOR of all t shares is the secret
+    shuffle(shares);
+    c.forEach(function (fi, idx) {
+      files[fi].lines.push(uuid4() + ":" + setId + ":" + base64(shares[idx]));
+    });
+  });
+
+  return {
+    secret_id: secretId,
+    texts: files.map(function (f) {
+      return "format_version:" + FORMAT_VERSION + "\nshare_file_id:" + f.id + "\nsecret_id:" + secretId + "\nthreshold:" + t + "\n" +
+             shuffle(f.lines).join("\n") + "\n";
+    })
+  };
+}
+
+function sameBytes(a, b) {
+  if (a.length !== b.length) return false;
+  for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function randomSubsets(n, k, count) {
+  var out = [];
+  for (var i = 0; i < count; i++) {
+    var idx = []; for (var j = 0; j < n; j++) idx.push(j);
+    shuffle(idx);
+    out.push(idx.slice(0, k).sort(function (a, b) { return a - b; }));
+  }
+  return out;
+}
+
+/* Self-test: parse the created texts again, then
+   - every t files (or a random sample for big jobs) must give the secret,
+   - fewer than t files must NOT be enough.                                  */
+function selfTest(secret, texts, t) {
+  var parsed = texts.map(function (tx, i) { return { name: "#" + (i + 1), file: parseShareFile(tx) }; });
+  var n = parsed.length;
+  var work = binom(n, t) * t * binom(n - 1, t - 1) * secret.length;
+  var full = work <= 2e8;
+  var good = full ? combos(n, t) : randomSubsets(n, t, 30);
+  var bad = full ? combos(n, t - 1) : randomSubsets(n, t - 1, 20);
+  good.forEach(function (c) {
+    var r = combine(c.map(function (i) { return parsed[i]; }));
+    if (!sameBytes(r.secret, secret)) fail("selftest");
+  });
+  bad.forEach(function (c) {
+    try { combine(c.map(function (i) { return parsed[i]; })); }
+    catch (e) { if (e.code === "notEnough") return; fail("selftest"); }
+    fail("selftest");
+  });
+  return { tested: good.length + bad.length, full: full };
+}
+
+/* Minimal ZIP writer (stored, no compression). entries: [{name, data}]. Returns array of parts. */
+var CRC_TABLE = null;
+function crc32(b) {
+  if (!CRC_TABLE) {
+    CRC_TABLE = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      CRC_TABLE[n] = c >>> 0;
+    }
+  }
+  var crc = 0xFFFFFFFF;
+  for (var i = 0; i < b.length; i++) crc = CRC_TABLE[(crc ^ b[i]) & 255] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function zipParts(entries) {
+  var enc = new TextEncoder(), parts = [], central = [], offset = 0, cdSize = 0;
+  entries.forEach(function (e) {
+    var name = enc.encode(e.name), crc = crc32(e.data), size = e.data.length;
+    var lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+    lh.setUint16(8, 0, true); lh.setUint16(10, 0, true); lh.setUint16(12, 0x21, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true);
+    lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+    parts.push(new Uint8Array(lh.buffer), name, e.data);
+    var ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true);
+    ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true); ch.setUint16(12, 0, true);
+    ch.setUint16(14, 0x21, true); ch.setUint32(16, crc, true); ch.setUint32(20, size, true);
+    ch.setUint32(24, size, true); ch.setUint16(28, name.length, true);
+    ch.setUint32(42, offset, true);
+    central.push(new Uint8Array(ch.buffer), name);
+    offset += 30 + name.length + size;
+    cdSize += 46 + name.length;
+  });
+  var end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+  return parts.concat(central, [new Uint8Array(end.buffer)]);
+}
+
+/* SPLIT-CORE-END */
+
+/* ---------------------------------------------------------------- UI --- */
+
+var T = {
+  en: {
+    title: "Create the share files",
+    lang: "Deutsch",
+    intro: "This page splits a secret into share files, one per participant. The secret is the password of your encrypted folder. It works offline: nothing is sent anywhere and nothing is stored.",
+    trust: "Use a computer that you trust, ideally in a private browser window without extensions. The downloaded files and the password are sensitive. Delete the downloaded files after copying them to the USB drives.",
+    h1: "1. The secret",
+    modeText: "A password (text)", modeFile: "A file",
+    pwLen: "Length (16 to 50 characters)",
+    bits: function (n) { return "about " + n + " bits of randomness"; },
+    gen: "Generate a random password", copy: "Copy", copied: "Copied",
+    textHint: "This password will protect your encrypted folder. Use it right away to encrypt the folder (see the steps after creation). A generated password is long and random, which is the safest choice.",
+    pickFile: "Select a file", noFile: "No file selected",
+    fileHint: "Any file can be a secret, for example a key file. Note: 7-Zip needs a text password, not a file.",
+    h2: "2. The participants",
+    nLabel: "Number of participants (n)",
+    tLabel: "Needed to open (threshold t)",
+    sum: function (n, t, p) { return "Any " + t + " of " + n + " participants can open the folder together, fewer cannot. " + p.sets + " share sets, " + p.perFile + " shares per participant, about " + size(p.bytesPerFile) + " per share file."; },
+    create: "Create share files",
+    errParams: "Please enter whole numbers: 2 ≤ t ≤ n ≤ 255.",
+    errSets: function (p) { return "Too many combinations (" + (p.sets === Infinity ? "very many" : p.sets) + ", maximum " + MAX_SETS + "). Choose a smaller n, or a t closer to 2 or to n."; },
+    errSize: "The share files would be too large. Use a shorter secret or smaller numbers.",
+    errEmpty: "The secret is empty.",
+    errSelftest: "The self-test failed. Nothing was offered for download. Please try again and tell the author of this tool.",
+    errGeneric: "Something went wrong. Please try again.",
+    testing: "Creating and testing ...",
+    h3: "3. Your share files",
+    testOk: function (r) { return "Self-test passed: " + (r.full ? "every combination" : r.tested + " random combinations") + " of share files reconstructs the secret, and too few do not."; },
+    download: "Download", zip: "Download all as ZIP",
+    h4: "4. What to do now",
+    next: function (id) { return [
+      "Encrypt your emergency folder with 7-Zip: right-click the folder, 7-Zip, \"Add to archive...\". Format: 7z. Encryption: paste the password above, method AES-256, tick \"Encrypt file names\". Name the file emergency-folder-" + id + ".7z.",
+      "Copy one share file onto each participant's USB drive, together with the encrypted folder, recover.html and the personalised templates.",
+      "Do not keep the share files together. Delete the downloaded files and the ZIP from this computer afterwards.",
+      "Close this page. The password is not stored anywhere else, so keep it only until the folder is encrypted."
+    ]; },
+    privacy: "Open source. No network access: the page contains no code that loads anything or sends anything."
+  },
+  de: {
+    title: "Share-Dateien erstellen",
+    lang: "English",
+    intro: "Diese Seite teilt ein Secret in Share-Dateien auf, eine pro Teilnehmer. Das Secret ist das Passwort deines verschlüsselten Ordners. Sie arbeitet offline: Nichts wird versendet oder gespeichert.",
+    trust: "Benutze einen Computer, dem du vertraust, am besten in einem privaten Browserfenster ohne Erweiterungen. Die heruntergeladenen Dateien und das Passwort sind sensibel. Lösche die heruntergeladenen Dateien, nachdem du sie auf die USB-Sticks kopiert hast.",
+    h1: "1. Das Secret",
+    modeText: "Ein Passwort (Text)", modeFile: "Eine Datei",
+    pwLen: "Länge (16 bis 50 Zeichen)",
+    bits: function (n) { return "etwa " + n + " Bit Zufall"; },
+    gen: "Zufallspasswort erzeugen", copy: "Kopieren", copied: "Kopiert",
+    textHint: "Dieses Passwort schützt deinen verschlüsselten Ordner. Verwende es gleich, um den Ordner zu verschlüsseln (siehe die Schritte nach dem Erstellen). Ein erzeugtes Passwort ist lang und zufällig und damit die sicherste Wahl.",
+    pickFile: "Datei auswählen", noFile: "Keine Datei ausgewählt",
+    fileHint: "Jede Datei kann ein Secret sein, zum Beispiel eine Schlüsseldatei. Beachte: 7-Zip braucht ein Text-Passwort, keine Datei.",
+    h2: "2. Die Teilnehmer",
+    nLabel: "Anzahl der Teilnehmer (n)",
+    tLabel: "Nötig zum Öffnen (Schwellenwert t)",
+    sum: function (n, t, p) { return "Beliebige " + t + " von " + n + " Teilnehmern können den Ordner gemeinsam öffnen, weniger nicht. " + p.sets + " Share-Sets, " + p.perFile + " Shares pro Teilnehmer, etwa " + size(p.bytesPerFile) + " pro Share-Datei."; },
+    create: "Share-Dateien erstellen",
+    errParams: "Bitte ganze Zahlen eingeben: 2 ≤ t ≤ n ≤ 255.",
+    errSets: function (p) { return "Zu viele Kombinationen (" + (p.sets === Infinity ? "sehr viele" : p.sets) + ", höchstens " + MAX_SETS + "). Wähle ein kleineres n oder ein t näher an 2 oder an n."; },
+    errSize: "Die Share-Dateien würden zu groß. Nimm ein kürzeres Secret oder kleinere Zahlen.",
+    errEmpty: "Das Secret ist leer.",
+    errSelftest: "Der Selbsttest ist fehlgeschlagen. Es wurde nichts zum Download angeboten. Bitte versuche es erneut und melde es dem Autor dieses Werkzeugs.",
+    errGeneric: "Etwas ist schiefgegangen. Bitte versuche es erneut.",
+    testing: "Wird erstellt und getestet ...",
+    h3: "3. Deine Share-Dateien",
+    testOk: function (r) { return "Selbsttest bestanden: " + (r.full ? "jede Kombination" : r.tested + " zufällige Kombinationen") + " von Share-Dateien rekonstruiert das Secret, zu wenige tun es nicht."; },
+    download: "Herunterladen", zip: "Alle als ZIP herunterladen",
+    h4: "4. Was jetzt zu tun ist",
+    next: function (id) { return [
+      "Verschlüssele deinen Notfallordner mit 7-Zip: Rechtsklick auf den Ordner, 7-Zip, „Zu einem Archiv hinzufügen ...“. Format: 7z. Verschlüsselung: füge das Passwort von oben ein, Methode AES-256, „Dateinamen verschlüsseln“ ankreuzen. Nenne die Datei emergency-folder-" + id + ".7z.",
+      "Kopiere je eine Share-Datei auf den USB-Stick jedes Teilnehmers, zusammen mit dem verschlüsselten Ordner, recover.html und den persönlich angepassten Vorlagen.",
+      "Bewahre die Share-Dateien nicht zusammen auf. Lösche die heruntergeladenen Dateien und das ZIP danach von diesem Computer.",
+      "Schließe diese Seite. Das Passwort ist nirgends sonst gespeichert, behalte es also nur, bis der Ordner verschlüsselt ist."
+    ]; },
+    privacy: "Open Source. Kein Netzwerkzugriff: Die Seite enthält keinen Code, der etwas lädt oder versendet."
+  }
+};
+
+function size(b) { return b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + " KB" : (b / 1048576).toFixed(1) + " MB"; }
+
+var lang = (navigator.language || "en").slice(0, 2) === "de" ? "de" : "en";
+var mode = "text", pickedFile = null, urls = [];
+
+function $(id) { return document.getElementById(id); }
+
+function currentLength() {
+  if (mode === "file") return pickedFile ? pickedFile.size : 32;
+  return Math.max(1, new TextEncoder().encode($("secretText").value).length);
+}
+
+function render() {
+  var t = T[lang];
+  document.documentElement.lang = lang;
+  ["title", "intro", "trust", "h1", "h2", "h3", "h4", "textHint", "fileHint", "privacy"].forEach(function (id) { $(id).textContent = t[id]; });
+  $("lang").textContent = t.lang;
+  $("modeText").textContent = t.modeText; $("modeFile").textContent = t.modeFile;
+  $("pwLenLabel").textContent = t.pwLen;
+  updateBits();
+  $("gen").textContent = t.gen; $("copy").textContent = t.copy;
+  $("pickFile").textContent = t.pickFile;
+  $("fileName").textContent = pickedFile ? pickedFile.name : t.noFile;
+  $("nLabel").textContent = t.nLabel; $("tLabel").textContent = t.tLabel;
+  $("create").textContent = t.create;
+  $("zip").textContent = t.zip;
+  updateSummary();
+  if (lastResult) showResult(lastResult);
+}
+
+function updateSummary() {
+  var t = T[lang], n = parseInt($("n").value, 10), th = parseInt($("t").value, 10);
+  var p = planSplit(n, th, currentLength());
+  var el = $("summary");
+  if (p.error) {
+    el.className = "warn";
+    el.textContent = p.error === "params" ? t.errParams : p.error === "sets" ? t.errSets(p) : t.errSize;
+  } else {
+    el.className = "muted";
+    el.textContent = t.sum(n, th, p);
+  }
+}
+
+var lastResult = null;
+
+function clearResult() {
+  lastResult = null;
+  urls.forEach(function (u) { URL.revokeObjectURL(u); });
+  urls = [];
+  $("result").hidden = true;
+  $("status").textContent = "";
+}
+
+function showError(code, detail) {
+  var t = T[lang], el = $("status");
+  el.className = "err";
+  if (code === "params") el.textContent = t.errParams;
+  else if (code === "sets") el.textContent = t.errSets(detail);
+  else if (code === "size") el.textContent = t.errSize;
+  else if (code === "empty") el.textContent = t.errEmpty;
+  else if (code === "selftest") el.textContent = t.errSelftest;
+  else el.textContent = t.errGeneric;
+}
+
+function blobUrl(parts, type) {
+  var u = URL.createObjectURL(new Blob(parts, { type: type }));
+  urls.push(u);
+  return u;
+}
+
+function showResult(r) {
+  var t = T[lang], enc = new TextEncoder();
+  urls.forEach(function (u) { URL.revokeObjectURL(u); });
+  urls = [];
+  $("status").textContent = "";
+  $("testResult").textContent = t.testOk(r.test);
+  var width = String(r.texts.length).length, box = $("files"), entries = [];
+  box.textContent = "";
+  r.texts.forEach(function (text, i) {
+    var name = "sharefile." + String(i + 1).padStart(width, "0") + ".txt";
+    var data = enc.encode(text);
+    entries.push({ name: name, data: data });
+    var row = document.createElement("div");
+    var label = document.createElement("span");
+    label.textContent = name + " (" + size(data.length) + ")";
+    var a = document.createElement("a");
+    a.className = "btn plain"; a.textContent = t.download;
+    a.href = blobUrl([data], "text/plain"); a.download = name;
+    row.appendChild(label); row.appendChild(a);
+    box.appendChild(row);
+  });
+  var zip = $("zip");
+  zip.href = blobUrl(zipParts(entries), "application/zip");
+  zip.download = "share-files-" + r.secret_id.slice(0, 8) + ".zip";
+  var ol = $("next");
+  ol.textContent = "";
+  t.next(r.secret_id.slice(0, 8)).forEach(function (s) {
+    var li = document.createElement("li"); li.textContent = s; ol.appendChild(li);
+  });
+  $("result").hidden = false;
+}
+
+function readSecret(done) {
+  if (mode === "text") {
+    done(new TextEncoder().encode($("secretText").value));
+  } else if (pickedFile) {
+    var fr = new FileReader();
+    fr.onload = function () { done(new Uint8Array(fr.result)); };
+    fr.onerror = function () { showError("generic"); };
+    fr.readAsArrayBuffer(pickedFile);
+  } else {
+    showError("empty");
+  }
+}
+
+$("create").onclick = function () {
+  clearResult();
+  var n = parseInt($("n").value, 10), th = parseInt($("t").value, 10);
+  readSecret(function (secret) {
+    try {
+      var out = splitSecret(secret, n, th);
+      $("status").className = "muted";
+      $("status").textContent = T[lang].testing;
+      setTimeout(function () {
+        try {
+          var test = selfTest(secret, out.texts, th);
+          lastResult = { secret_id: out.secret_id, texts: out.texts, test: test };
+          showResult(lastResult);
+        } catch (e) { showError(e.code === "selftest" ? "selftest" : "generic"); }
+      }, 30);
+    } catch (e) { showError(e.code, e.detail); }
+  });
+};
+
+function pwLength() {
+  var v = parseInt($("pwLen").value, 10);
+  if (!(v >= PW_MIN)) v = isNaN(v) ? PW_DEFAULT : PW_MIN;   // too small or empty
+  return Math.min(PW_MAX, v);
+}
+function updateBits() {
+  $("pwBits").textContent = T[lang].bits(Math.floor(pwLength() * Math.log2(PW_ALPHABET.length)));
+}
+$("pwLen").oninput = updateBits;
+$("gen").onclick = function () {
+  var len = pwLength();
+  $("pwLen").value = len; updateBits();
+  $("secretText").value = generatePassword(len);
+  clearResult(); updateSummary();
+};
+$("copy").onclick = function () {
+  var ta = $("secretText"); ta.focus(); ta.select();
+  var ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) {}
+  if (!ok && navigator.clipboard) navigator.clipboard.writeText(ta.value);
+  $("copy").textContent = T[lang].copied;
+  setTimeout(function () { $("copy").textContent = T[lang].copy; }, 1500);
+};
+$("secretText").oninput = function () { clearResult(); updateSummary(); };
+$("n").oninput = $("t").oninput = function () { clearResult(); updateSummary(); };
+$("secretFile").onchange = function (ev) {
+  pickedFile = ev.target.files[0] || null;
+  clearResult(); render();
+};
+Array.prototype.forEach.call(document.getElementsByName("mode"), function (r) {
+  r.onchange = function () {
+    mode = r.value;
+    $("textBox").hidden = mode !== "text";
+    $("fileBox").hidden = mode !== "file";
+    clearResult(); updateSummary();
+  };
+});
+$("lang").onclick = function () { lang = lang === "de" ? "en" : "de"; render(); };
+
+render();
+</script>
+</body>
+</html>

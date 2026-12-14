@@ -1,0 +1,173 @@
+##############################################################################
+#  HOW TO USE THIS TEMPLATE  (delete this box before you hand out the drive)
+#
+#  1. Copy this file. On the USB drive the copy is called RECOVER.txt.
+#  2. Replace everything in [[double square brackets]] with your own text,
+#     especially the name of the encryption tool, which depends on what you
+#     used.
+#  3. Test the instructions yourself, step by step, with a real set of
+#     drives. Ideally let a person without technical knowledge try it.
+#  4. Put the finished file on the USB drive of every participant.
+#
+#  Everything below is an example. Keep the instructions as simple as you
+#  can. Nobody should have to understand the encryption to follow them.
+##############################################################################
+
+
+# Recovery Instructions
+
+Read this first, calmly. There is no need to hurry.
+
+You are reading this because you have a USB drive that is part of a digital
+emergency folder. It contains important information for my family: [[for
+example: insurance policies, accounts, contacts and instructions]].
+
+You do not need technical knowledge to follow these steps.
+
+
+## In short
+
+1. Collect the USB drives of at least [[t]] participants.
+2. Use the recovery page (recover.html) to put the secret (the password)
+   together from their share files.
+3. Open the encrypted folder with the secret.
+4. Read the information.
+
+
+## When to use these instructions
+
+[[State clearly under which circumstances the folder should be opened, e.g.
+"only after my death" or "also if I am seriously ill and cannot act myself".
+Use the same wording as in README.txt.]]
+
+Until then, please keep your USB drive safe and do not open, copy or share
+it.
+
+
+## What you need
+
+1. Your USB drive, and the drives of at least [[t]] participants (see
+   Step 2).
+2. The encrypted folder, a single file, for example [[emergency-folder.7z]].
+   A copy is on your USB drive. A newer version may exist in other places:
+
+   [[Cloud storage and other locations where an updated version can be
+   found. Use the same wording as in README.txt.]]
+
+3. The recovery page, the file [[recover.html]]. It is on your USB drive. It
+   opens in any web browser and works without internet:
+
+   [[Where the file is on the drive, and where else it can be found.]]
+
+4. The tool that opens the encrypted folder: [[7-Zip]]. It is free. A copy
+   of the installer may be on your USB drive:
+
+   [[Where to find the installer, or where to download the tool.]]
+
+5. A computer that you trust. Not a public or shared one.
+
+
+## Step by step
+
+### Step 1: Keep your drive safe
+
+Do not give your drive to anyone you do not know. Do not lose it.
+
+### Step 2: Find the other participants
+
+You need the drives of at least [[t]] participants, including yours. You do
+not need all of them, and it does not matter which ones. Any combination
+works.
+
+The README on your drive may list the other participants. If it does,
+contact them and explain that the emergency folder is needed.
+
+[[If you keep a list of participants here as well, you can add it. Remove
+this line otherwise.]]
+
+If someone cannot be reached or has lost their drive, that is fine as long
+as enough other participants are available.
+
+### Step 3: Come together
+
+Preferably meet in person and bring the drives to one computer. The share
+files of enough participants together are all that is needed to open the
+folder. So do not send them by email or messenger, and only hand them over
+to participants of this folder.
+
+### Step 4: Put the secret together
+
+1. Open the file [[recover.html]] from your USB drive with a double click.
+   It opens in your web browser. You do not need an internet connection,
+   and nothing is sent anywhere.
+2. Click "Select share files" and choose the share file (the file with your
+   parts of the secret) on your USB drive. It is named [[name pattern of the
+   share files]]. Do the same with the drives of the other participants, one
+   after the other. The page shows how many share files are still missing.
+3. As soon as enough share files are loaded, the page shows the secret: the
+   password as text. Copy it exactly (use the "Copy" button, do not type
+   it). Do not save it anywhere and do not send it to anyone.
+
+### Step 5: Open the encrypted folder
+
+1. Open the encrypted folder with [[7-Zip]], for example by right-clicking
+   the file and choosing [[7-Zip]].
+2. When you are asked for a password, paste the secret.
+3. Extract the content into a folder of your choice.
+
+[[Adapt this step if you used another tool.]]
+
+### Step 6: Read the information
+
+When the content is extracted, you will find it here:
+
+[[Where the result is placed, and which file to open first, e.g. "the file
+named START".]]
+
+
+## If something goes wrong
+
+- "Not enough share files" or similar:
+  You need more drives. Ask more participants.
+
+- "Share files do not belong together":
+  Drives from different folders were mixed up. Use only drives that belong
+  to the same emergency folder.
+
+- "Duplicate share file":
+  Load every drive only once.
+
+- [[7-Zip]] says "wrong password" or "data error":
+  Paste the secret again exactly. If it still fails, a share file may be
+  damaged: repeat Step 4 with other drives. Also try the copy of the
+  encrypted folder that is on your drive, or another version of it: a newer
+  version may not match the drives you have.
+
+- A drive cannot be read:
+  Ask another participant for their drive instead.
+
+- The recovery page does not open or shows nothing:
+  Open it with another browser (Firefox, Chrome, Edge, Safari) or try
+  another computer. [[Or: Contact ... who can help with computers.]]
+
+If nothing works, do not give up. The data format is described in detail in
+the file FORMAT.md [[adapt: where to find it]], so that a person with
+programming knowledge can reconstruct the secret without the original tools, even years from now. The reference script [[recover.py]]
+is stored next to it.
+
+[[Name of a person who can help technically, if you have one.]]
+
+
+## Please also remember
+
+- The decrypted folder contains sensitive personal information. Handle it
+  with care. Do not upload it to untrusted services. Delete temporary copies
+  when you no longer need them.
+- Do not keep the share files together after the recovery, and do not send
+  them by unencrypted email.
+- Nobody should feel pressured. Take your time and do it together.
+
+Thank you for being one of the people I trust.
+
+[[Your name]]
+[[Date of creation / last update]]
