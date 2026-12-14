@@ -12,7 +12,7 @@ concurrency:
 jobs:
   sync:
     # The file is copied to the public repo too, so only run it in the private repo
-    if: github.repository == 'jflasche/quorum-share-privat'
+    if: github.repository == 'jflasche/quorum-share-private'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main with full history
